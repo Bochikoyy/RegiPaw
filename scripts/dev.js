@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { resolveJava21Home } from './jdk.js';
+import { buildJavaEnv, getCmdExecutable, resolveJava21Home } from './jdk.js';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.join(scriptsDir, '..');
@@ -31,7 +31,37 @@ function isPortListening(port, host = '127.0.0.1') {
   });
 }
 
+async function waitForPort(port, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isPortListening(port)) return true;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return false;
+}
+
 const children = [];
+let stopping = false;
+
+function stop(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  for (const child of children) {
+    if (child.exitCode === null && child.pid != null) {
+      if (isWin) {
+        try {
+          execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+        } catch {}
+      } else {
+        child.kill('SIGTERM');
+      }
+    }
+  }
+  process.exitCode = code;
+}
+
+process.on('SIGINT', () => stop(0));
+process.on('SIGTERM', () => stop(0));
 
 // 1. Ensure local MySQL on :3306 is running (auto-starts XAMPP MySQL if present and stopped)
 if (!(await isPortListening(3306))) {
@@ -44,7 +74,7 @@ if (!(await isPortListening(3306))) {
       detached: true,
     });
     mysqlProc.unref();
-    await new Promise((r) => setTimeout(r, 2500));
+    await waitForPort(3306, 10000);
   } else {
     console.warn('[RegiPaw] Warning: Port 3306 is not listening yet. Ensure MySQL (regipaw_db) is running.');
   }
@@ -55,14 +85,12 @@ if (await isPortListening(8080)) {
   console.log('[RegiPaw] Detected running Spring Boot backend at http://127.0.0.1:8080 — skipping duplicate startup.');
 } else {
   const javaHome = resolveJava21Home();
-  const env = { ...process.env };
+  const env = buildJavaEnv(javaHome);
   if (javaHome) {
-    env.JAVA_HOME = javaHome;
-    env.PATH = `${path.join(javaHome, 'bin')}${path.delimiter}${env.PATH || ''}`;
     console.log(`[RegiPaw] Starting Spring Boot backend (JAVA_HOME=${javaHome})...`);
   }
   const backendChild = isWin
-    ? spawn('cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run'], {
+    ? spawn(getCmdExecutable(), ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run'], {
         cwd: backendDir,
         env,
         stdio: 'inherit',
@@ -72,30 +100,18 @@ if (await isPortListening(8080)) {
         env,
         stdio: 'inherit',
       });
+  backendChild.on('exit', (code) => stop(code ?? 0));
   children.push(backendChild);
+
+  await waitForPort(8080, 60000);
 }
 
-// 3. Start Vite React frontend on :5173
-const viteChild = spawn(process.execPath, [viteBin, '--host', '127.0.0.1'], {
-  cwd: projectRoot,
-  stdio: 'inherit',
-});
-children.push(viteChild);
-
-let stopping = false;
-function stop(code = 0) {
-  if (stopping) return;
-  stopping = true;
-  for (const child of children) {
-    if (child.exitCode === null) {
-      child.kill();
-    }
-  }
-  process.exitCode = code;
+// 3. Start Vite React frontend on :5173 once Spring Boot is ready
+if (!stopping) {
+  const viteChild = spawn(process.execPath, [viteBin, '--host', '127.0.0.1'], {
+    cwd: projectRoot,
+    stdio: 'inherit',
+  });
+  viteChild.on('exit', (code) => stop(code ?? 0));
+  children.push(viteChild);
 }
-
-for (const child of children) {
-  child.on('exit', (code) => stop(code ?? 0));
-}
-process.on('SIGINT', () => stop(0));
-process.on('SIGTERM', () => stop(0));

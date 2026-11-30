@@ -1,26 +1,18 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-function majorVersionOf(javaBin) {
-  try {
-    const out = execFileSync(javaBin, ['-version'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    return parseVersion(out);
-  } catch (err) {
-    const stderr = String(err?.stderr || err?.stdout || '');
-    return parseVersion(stderr);
-  }
-}
-
 function parseVersion(text) {
-  const m = text.match(/version\s+"(\d+)(?:\.(\d+))?/i);
+  const m = String(text || '').match(/version\s+"(\d+)(?:\.(\d+))?/i);
   if (!m) return 0;
   const first = Number(m[1]);
   return first === 1 ? Number(m[2] || 0) : first;
+}
+
+function majorVersionOf(javaBin) {
+  const res = spawnSync(javaBin, ['-version'], { encoding: 'utf8' });
+  return parseVersion(`${res.stdout || ''}\n${res.stderr || ''}`);
 }
 
 export function resolveJava21Home() {
@@ -33,6 +25,13 @@ export function resolveJava21Home() {
   }
 
   if (process.platform === 'win32') {
+    for (const dir of ['C:\\Program Files\\Eclipse Adoptium', 'C:\\Program Files\\Java']) {
+      if (existsSync(dir)) {
+        for (const entry of readdirSync(dir)) {
+          candidates.push(path.join(dir, entry));
+        }
+      }
+    }
     const jetbrainsDir = 'C:\\Program Files\\JetBrains';
     if (existsSync(jetbrainsDir)) {
       for (const entry of readdirSync(jetbrainsDir)) {
@@ -44,13 +43,6 @@ export function resolveJava21Home() {
       for (const entry of readdirSync(userJdks)) {
         if (!entry.startsWith('.')) {
           candidates.push(path.join(userJdks, entry));
-        }
-      }
-    }
-    for (const dir of ['C:\\Program Files\\Eclipse Adoptium', 'C:\\Program Files\\Java']) {
-      if (existsSync(dir)) {
-        for (const entry of readdirSync(dir)) {
-          candidates.push(path.join(dir, entry));
         }
       }
     }
@@ -66,4 +58,31 @@ export function resolveJava21Home() {
     if (major > 21 && !bestFallback) bestFallback = home;
   }
   return bestFallback || process.env.JAVA_HOME || '';
+}
+
+export function buildJavaEnv(javaHome, extraEnv = {}) {
+  const env = { ...process.env, ...extraEnv };
+  if (!javaHome) return env;
+
+  // Preserve Windows case-insensitive Path key without creating duplicate PATH/Path keys
+  const pathKeys = Object.keys(env).filter((k) => k.toLowerCase() === 'path');
+  const existingPath = pathKeys.map((k) => env[k]).filter(Boolean).join(path.delimiter);
+  const canonicalKey = pathKeys[0] || (process.platform === 'win32' ? 'Path' : 'PATH');
+  for (const k of pathKeys) {
+    if (k !== canonicalKey) delete env[k];
+  }
+
+  const sysRoot = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
+  const basePath =
+    process.platform === 'win32' && !existingPath.toLowerCase().includes('system32')
+      ? `${existingPath}${path.delimiter}${path.join(sysRoot, 'System32')}${path.delimiter}${path.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0')}`
+      : existingPath;
+
+  env.JAVA_HOME = javaHome;
+  env[canonicalKey] = `${path.join(javaHome, 'bin')}${path.delimiter}${basePath}`;
+  return env;
+}
+
+export function getCmdExecutable() {
+  return process.env.ComSpec || process.env.COMSPEC || 'C:\\Windows\\System32\\cmd.exe';
 }
