@@ -1,31 +1,76 @@
-# RegiPaw — Cebu City DVMF Staff Portal
+# RegiPaw — Cebu City DVMF Staff Portal (React + Spring Boot + MySQL)
 
-Proposed QR-enabled online pet registration and information retrieval system for authorized Cebu City Department of Veterinary Medicine and Fisheries (DVMF) personnel, aligned with the CIT-U CCS-DIT specification (`RegiPaw.xlsx`).
+QR-enabled online pet registration and information retrieval staff portal for authorized Cebu City Department of Veterinary Medicine and Fisheries (DVMF) personnel.
 
-## Run locally
+## Tech Stack
 
-Requires Node.js 22.5+ (uses built-in `node:sqlite`).
+- **Frontend**: React 19 + Vite (`http://127.0.0.1:5173`, proxies `/api` to `:8080`)
+- **Backend**: Java 21 + Spring Boot 3.4 + Spring Data JPA + Bean Validation + ZXing QR (`backend/`, `http://127.0.0.1:8080`)
+- **Database**: MySQL / MariaDB (`regipaw_db` on `127.0.0.1:3306`)
+
+---
+
+## Quick Start
+
+### Option A: One-Command Full-Stack Launch
+Starts XAMPP MySQL (if installed and stopped), Spring Boot (`:8080`, auto-detecting JDK 21), and Vite (`:5173`):
 
 ```powershell
 npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Records and generated QR codes persist locally in `data/regipaw.sqlite`.
+Open `http://127.0.0.1:5173`.
 
-## Implemented Modules & Use Cases (`RegiPaw.xlsx`)
+### Option B: IntelliJ IDEA + Frontend Terminal
+1. Ensure MySQL is running on port `3306` (`regipaw_db` is auto-created if missing).
+2. Open the `backend` folder in **IntelliJ IDEA** (Project SDK: **Java 21**) and run `RegiPawApplication` (`http://127.0.0.1:8080`).
+3. In the project root, start Vite (`npm run dev` automatically detects `:8080` is already running and starts only Vite, or run `npm run frontend`):
+   ```powershell
+   npm run dev
+   ```
 
-1. **Pet Registration (`UC-01` / `AD-01`)**
-   - Supports **New Owner** and **Existing Owner** (multi-pet association) modes.
-   - Displays provisional registration categories and fees (`New registration`: `₱150.00`, `Renewal`: `₱100.00`) and payment status (`Unpaid` / `Paid`) without collecting payments.
-   - Generates a unique `RP-YYYY-######` registration number and scannable QR code (`Active` status), with retry support if QR generation fails (`Pending` / `Failed`).
-2. **Pet Records (`UC-02` / `AD-02`)**
-   - Centralized search by pet name, owner name, mobile number, breed, or `RP-YYYY-######` registration ID.
-   - **Multi-Pet Owner View** (`Owner.getPets()`) displaying an owner's profile and all associated pets, with one-click registration of additional pets under that owner.
-   - View and update pet details, owner contact info, registration type/fee, registration status (`Active` / `Pending verification`), and payment status (`Unpaid` / `Paid`).
-3. **QR Scanner (`UC-03` / `AD-03`)**
-   - Live device camera QR scanning (`jsQR`), QR image file upload, manual `RP-YYYY-######` lookup, and unavailable/unlinked QR exception handling (`Test unavailable code`).
+### Environment Overrides (`backend/src/main/resources/application.properties`)
+Default connection uses `jdbc:mysql://127.0.0.1:3306/regipaw_db` with `root` and empty password (XAMPP default). Override via environment variables if needed:
+- `DB_URL`
+- `DB_USERNAME`
+- `DB_PASSWORD`
+- `PORT` (defaults to `8080`)
 
-## Scope & Provisional Rules
+---
 
-Payment processing/gateways, public pet-owner self-service accounts, account administration, and analytics reports are outside the established scope. Field requirements, registration categories, fees, and privacy/access rules remain subject to official DVMF confirmation.
+## Registration Types, Fees & Historical Records
+
+- **Annual Registration** — `₱200.00` (calculated and enforced on the Spring Boot backend)
+- **Perpetual Registration** — `₱600.00` (calculated and enforced on the Spring Boot backend)
+- **Historical Record Preservation**: Legacy registrations (`New registration` — `₱150.00`, `Renewal` — `₱100.00`) migrated into `regipaw_db` retain their original types and fees without being rewritten.
+
+---
+
+## REST API Endpoints (`http://127.0.0.1:8080/api`)
+
+| Method & Path | Description |
+| :--- | :--- |
+| `GET /api/health` | Backend & `regipaw_db` JDBC connectivity check |
+| `GET /api/fees` | Active authoritative fee schedule (`Annual Registration`: `200`, `Perpetual Registration`: `600`) |
+| `GET /api/owners` | List/search owners (`?q=`) with linked pets count & summary |
+| `GET /api/owners/{id}` | Retrieve owner profile and all associated pet registration records |
+| `POST /api/registrations` | Validate & save owner, pet, photo, registration (`RP-YYYY-######`), and ZXing QR code |
+| `GET /api/records` | Search centralized records (`?q=`, `?ownerId=`, `?status=`) |
+| `GET /api/records/{petId}` | Retrieve single pet registration & QR record |
+| `PUT /api/records/{petId}` | Update pet, owner, or registration/payment status |
+| `DELETE /api/records/{petId}` | Multi-pet safe record deletion |
+| `POST /api/pets/{petId}/qr/retry` | Retry/regenerate QR code for a saved pet |
+| `GET /api/qr/lookup?code=...` | QR Scanner profile lookup (`404`/`409` on invalid or inactive QR) |
+
+---
+
+## Full-Stack Verification
+
+Run end-to-end verification across Vite (`:5173`) → Spring Boot (`:8080`) → MySQL (`regipaw_db`), including Spring Boot restart persistence:
+
+```powershell
+npm run verify
+```
+
+> **Legacy Reference**: The earlier prototype Node/SQLite server (`server.js` / `npm run api:legacy`) and SQLite backup (`data/backups/regipaw-pre-springboot.sqlite`) are retained intact for reference.
