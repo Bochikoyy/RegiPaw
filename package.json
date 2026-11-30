@@ -8,7 +8,8 @@
     "frontend": "vite --host 127.0.0.1",
     "backend": "node scripts/run-backend.js",
     "api:legacy": "node server.js",
-    "build": "vite build"
+    "build": "vite build",
+    "verify": "node scripts/verify-fullstack.js"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
