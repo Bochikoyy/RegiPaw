@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveJava21Home } from './jdk.js';
+import { buildJavaEnv, getCmdExecutable, resolveJava21Home } from './jdk.js';
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.join(scriptsDir, '..');
@@ -57,15 +57,11 @@ async function waitForHttpOk(url, timeoutMs = 45000) {
 
 function startSpringBoot(port = 8080) {
   const javaHome = resolveJava21Home();
-  const env = { ...process.env, PORT: String(port) };
-  if (javaHome) {
-    env.JAVA_HOME = javaHome;
-    env.PATH = `${path.join(javaHome, 'bin')}${path.delimiter}${env.PATH || ''}`;
-  }
+  const env = buildJavaEnv(javaHome, { PORT: String(port) });
 
   // Package jar first if needed, or run compiled classes via spring-boot:run
   const proc = isWin
-    ? spawn('cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run -q'], {
+    ? spawn(getCmdExecutable(), ['/d', '/s', '/c', 'mvnw.cmd spring-boot:run -q'], {
         cwd: backendDir,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
