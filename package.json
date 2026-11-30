@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.js",
-    "api": "node server.js",
-    "build": "vite build",
-    "start": "node server.js"
+    "frontend": "vite --host 127.0.0.1",
+    "backend": "node scripts/run-backend.js",
+    "api:legacy": "node server.js",
+    "build": "vite build"
   },
   "dependencies": {
     "jsqr": "^1.4.0",

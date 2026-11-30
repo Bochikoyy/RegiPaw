@@ -22,6 +22,7 @@ import {
   formatDisplayDate,
   getOwnerDetail,
   getRecords,
+  resolveFeeDisplay,
   retryQrGeneration,
   updateRecord,
 } from '../services/petService.js';
@@ -128,10 +129,10 @@ export default function PetRecords({
         homeAddress: record.homeAddress || '',
       },
       registration: {
-        registrationType: record.registrationType || 'New registration',
+        registrationType: record.registrationType || 'Annual Registration',
         registrationDate: record.registrationDate || '',
         registrationStatus: record.registrationStatus || 'Active',
-        paymentStatus: record.paymentStatus || 'Unpaid',
+        paymentStatus: record.paymentStatus || 'Pending',
       },
     });
   }
@@ -710,7 +711,10 @@ export default function PetRecords({
                       Applicable Fee:{' '}
                       <strong>
                         {formatCurrency(
-                          FEE_SCHEDULE[editForm.registration.registrationType] ?? 150
+                          resolveFeeDisplay(
+                            editForm.registration.registrationType,
+                            editingRecord.applicableFee
+                          )
                         )}
                       </strong>{' '}
                       ({editForm.registration.registrationType})
@@ -887,7 +891,7 @@ export default function PetRecords({
 
               {/* Registration status & payment fields */}
               <div className="field-grid">
-                <Field label="Registration type" required rightMeta="New: ₱150 · Renewal: ₱100">
+                <Field label="Registration type" required rightMeta="Annual: ₱200 · Perpetual: ₱600">
                   <select
                     value={editForm.registration.registrationType}
                     onChange={(e) =>
@@ -900,8 +904,15 @@ export default function PetRecords({
                       })
                     }
                   >
-                    <option value="New registration">New registration</option>
-                    <option value="Renewal">Renewal</option>
+                    {!(editingRecord.registrationType in FEE_SCHEDULE) &&
+                      editingRecord.registrationType && (
+                        <option value={editingRecord.registrationType}>
+                          {editingRecord.registrationType} (Historical —{' '}
+                          {formatCurrency(editingRecord.applicableFee)})
+                        </option>
+                      )}
+                    <option value="Annual Registration">Annual Registration — ₱200.00</option>
+                    <option value="Perpetual Registration">Perpetual Registration — ₱600.00</option>
                   </select>
                 </Field>
                 <Field label="Registration date" required>

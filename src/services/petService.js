@@ -1,19 +1,42 @@
 export const FEE_SCHEDULE = {
+  'Annual Registration': 200.0,
+  'Perpetual Registration': 600.0,
+};
+
+export const LEGACY_FEE_SCHEDULE = {
   'New registration': 150.0,
   Renewal: 100.0,
 };
 
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
 async function request(path, options) {
-  const response = await fetch(path, options);
+  const response = await fetch(`${API_BASE}${path}`, options);
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const err = new Error(body.error || 'The request could not be completed.');
     err.status = response.status;
     err.code = body.code;
     err.petId = body.petId;
+    err.ownerId = body.ownerId;
     throw err;
   }
   return body;
+}
+
+export function getHealth() {
+  return request('/api/health');
+}
+
+export function getFees() {
+  return request('/api/fees');
+}
+
+export function resolveFeeDisplay(registrationType, fallbackFee) {
+  if (registrationType in FEE_SCHEDULE) return FEE_SCHEDULE[registrationType];
+  if (fallbackFee !== undefined && fallbackFee !== null) return Number(fallbackFee);
+  if (registrationType in LEGACY_FEE_SCHEDULE) return LEGACY_FEE_SCHEDULE[registrationType];
+  return 200.0;
 }
 
 export function getOwners(query = '') {

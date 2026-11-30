@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import RegistrationForm from '../components/RegistrationForm.jsx';
 import {
+  FEE_SCHEDULE,
   formatCurrency,
   formatDisplayDate,
+  getFees,
   getOwners,
   retryQrGeneration,
   saveRegistration,
@@ -50,24 +52,32 @@ export default function PetRegistration({
   onOpenScanner,
 }) {
   const [owners, setOwners] = useState([]);
+  const [feeSchedule, setFeeSchedule] = useState(FEE_SCHEDULE);
   const [ownerMode, setOwnerMode] = useState('new');
   const [ownerId, setOwnerId] = useState('');
   const [owner, setOwner] = useState({ ...blankOwner });
   const [pet, setPet] = useState({ ...blankPet });
   const [photoData, setPhotoData] = useState('');
-  const [registrationType, setRegistrationType] = useState('New registration');
+  const [registrationType, setRegistrationType] = useState('Annual Registration');
   const [registrationDate, setRegistrationDate] = useState(todayIso);
   const [paymentStatus, setPaymentStatus] = useState('Pending');
   const [error, setError] = useState('');
+  const [duplicateOwnerId, setDuplicateOwnerId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [retryingQr, setRetryingQr] = useState(false);
   const [saved, setSaved] = useState(null);
 
   useEffect(() => {
-    getOwners()
-      .then((list) => {
-        setOwners(list);
+    Promise.all([
+      getOwners(),
+      getFees().catch(() => FEE_SCHEDULE),
+    ])
+      .then(([ownerList, serverFees]) => {
+        setOwners(ownerList);
+        if (serverFees && Object.keys(serverFees).length > 0) {
+          setFeeSchedule(serverFees);
+        }
         if (preselectedOwnerId) {
           setOwnerMode('existing');
           setOwnerId(preselectedOwnerId);
@@ -84,10 +94,11 @@ export default function PetRegistration({
     setOwner({ ...blankOwner });
     setPet({ ...blankPet });
     setPhotoData('');
-    setRegistrationType('New registration');
+    setRegistrationType('Annual Registration');
     setRegistrationDate(todayIso());
     setPaymentStatus('Pending');
     setError('');
+    setDuplicateOwnerId('');
     if (!keepSaved) setSaved(null);
     const input = document.getElementById('pet-photo');
     if (input) input.value = '';
@@ -98,10 +109,19 @@ export default function PetRegistration({
     setOwnerId('');
     setOwner({ ...blankOwner });
     setError('');
+    setDuplicateOwnerId('');
+  }
+
+  function handleUseDuplicateOwner(existingId) {
+    setOwnerMode('existing');
+    setOwnerId(existingId);
+    setError('');
+    setDuplicateOwnerId('');
   }
 
   function selectPhoto(file) {
     setError('');
+    setDuplicateOwnerId('');
     if (!file) {
       setPhotoData('');
       return;
@@ -121,6 +141,7 @@ export default function PetRegistration({
     event.preventDefault();
     if (saving) return;
     setError('');
+    setDuplicateOwnerId('');
     setSaved(null);
 
     if (ownerMode === 'new') {
@@ -133,7 +154,9 @@ export default function PetRegistration({
         return;
       }
       if (!isValidContactNumber(owner.contactNumber)) {
-        setError('Enter a valid Contact Number (at least 7 digits; numbers, spaces, +, -, or parentheses).');
+        setError(
+          'Enter a valid Contact Number (at least 7 digits; numbers, spaces, +, -, or parentheses).'
+        );
         return;
       }
     } else if (!ownerId) {
@@ -173,6 +196,12 @@ export default function PetRegistration({
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message || 'Registration could not be saved. Please try again.');
+      if (err.code === 'DUPLICATE_OWNER' && err.ownerId) {
+        setDuplicateOwnerId(err.ownerId);
+        getOwners()
+          .then(setOwners)
+          .catch(() => {});
+      }
     } finally {
       setSaving(false);
     }
@@ -347,7 +376,10 @@ export default function PetRegistration({
         onRegistrationDateChange={setRegistrationDate}
         paymentStatus={paymentStatus}
         onPaymentStatusChange={setPaymentStatus}
+        feeSchedule={feeSchedule}
         error={error}
+        duplicateOwnerId={duplicateOwnerId}
+        onUseDuplicateOwner={handleUseDuplicateOwner}
         saving={saving}
         onSubmit={handleSubmit}
         onClear={() => clearForm({ keepSaved: false })}

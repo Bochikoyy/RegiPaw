@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, FileText, LoaderCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, FileText, LoaderCircle, UserCheck } from 'lucide-react';
 import Field from './Field.jsx';
 import OwnerForm from './OwnerForm.jsx';
 import PetForm from './PetForm.jsx';
@@ -24,12 +24,18 @@ export default function RegistrationForm({
   onRegistrationDateChange,
   paymentStatus,
   onPaymentStatusChange,
+  feeSchedule = FEE_SCHEDULE,
   error,
+  duplicateOwnerId = '',
+  onUseDuplicateOwner,
   saving,
   onSubmit,
   onClear,
 }) {
-  const applicableFee = FEE_SCHEDULE[registrationType] ?? 150.0;
+  const options = Object.keys(feeSchedule);
+  const annualFee = feeSchedule['Annual Registration'] ?? 200.0;
+  const perpetualFee = feeSchedule['Perpetual Registration'] ?? 600.0;
+  const applicableFee = feeSchedule[registrationType] ?? annualFee;
 
   return (
     <form className="stack-lg" onSubmit={onSubmit} noValidate>
@@ -55,7 +61,7 @@ export default function RegistrationForm({
         <SectionHeading
           number="03"
           title="Registration Details"
-          description="Registration date is automatically generated; confirm categories and fees with DVMF."
+          description="Select Annual or Perpetual registration; applicable fees are calculated and verified on the server."
           id="registration-heading"
           icon={FileText}
         />
@@ -64,14 +70,17 @@ export default function RegistrationForm({
           <Field
             label="Registration Type"
             required
-            rightMeta="New: ₱150.00 · Renewal: ₱100.00"
+            rightMeta={`Annual: ${formatCurrency(annualFee)} · Perpetual: ${formatCurrency(perpetualFee)}`}
           >
             <select
               value={registrationType}
               onChange={(e) => onRegistrationTypeChange(e.target.value)}
             >
-              <option value="New registration">New registration</option>
-              <option value="Renewal">Renewal</option>
+              {options.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt} — {formatCurrency(feeSchedule[opt])}
+                </option>
+              ))}
             </select>
           </Field>
 
@@ -98,7 +107,7 @@ export default function RegistrationForm({
             <div>
               <div className="applicable-fee-label">APPLICABLE FEE</div>
               <div className="applicable-fee-sub">
-                Provisional DVMF schedule · No payment is collected here
+                Authoritative DVMF schedule · No payment is collected here
               </div>
             </div>
             <div className="applicable-fee-amount">{formatCurrency(applicableFee)}</div>
@@ -107,9 +116,19 @@ export default function RegistrationForm({
       </section>
 
       {error && (
-        <div className="alert-banner alert-error" role="alert">
-          <AlertCircle size={19} style={{ flexShrink: 0, marginTop: '1px' }} />
-          <div>{error}</div>
+        <div className="alert-banner alert-error" role="alert" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <AlertCircle size={19} style={{ flexShrink: 0 }} />
+          <div style={{ flex: 1, minWidth: '220px' }}>{error}</div>
+          {duplicateOwnerId && onUseDuplicateOwner && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => onUseDuplicateOwner(duplicateOwnerId)}
+            >
+              <UserCheck size={15} />
+              Switch to Existing Owner
+            </button>
+          )}
         </div>
       )}
 
