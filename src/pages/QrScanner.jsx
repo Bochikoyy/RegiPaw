@@ -28,6 +28,7 @@ export default function QrScanner({
   const [matchedRecord, setMatchedRecord] = useState(null);
   const [sampleRecords, setSampleRecords] = useState([]);
   const [loadingLookup, setLoadingLookup] = useState(false);
+  const [uploadedPreview, setUploadedPreview] = useState('');
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -159,6 +160,8 @@ export default function QrScanner({
     setCameraError('');
     const reader = new FileReader();
     reader.onload = () => {
+      stopCamera();
+      setUploadedPreview(String(reader.result || ''));
       const img = new Image();
       img.onload = () => {
         const canvas = canvasRef.current || document.createElement('canvas');
@@ -185,6 +188,7 @@ export default function QrScanner({
 
   function handleTestUnavailableCode() {
     stopCamera();
+    setUploadedPreview('');
     setManualCode('RP-2025-999999');
     resolveCode('REGIPAW:RP-2025-999999');
   }
@@ -193,6 +197,7 @@ export default function QrScanner({
     event.preventDefault();
     if (!manualCode.trim()) return;
     stopCamera();
+    setUploadedPreview('');
     resolveCode(manualCode.trim());
   }
 
@@ -243,7 +248,26 @@ export default function QrScanner({
             <span className="reticle-corner bl" />
             <span className="reticle-corner br" />
 
-            {!cameraActive && (
+            {!cameraActive && uploadedPreview && (
+              <>
+                <img
+                  className="scanner-uploaded-qr"
+                  src={uploadedPreview}
+                  alt="Uploaded QR code"
+                />
+                <div className="scanner-upload-caption">
+                  {lookupError
+                    ? 'QR Code Unavailable'
+                    : matchedRecord
+                    ? `${matchedRecord.registrationNumber} verified`
+                    : loadingLookup
+                    ? 'Reading QR...'
+                    : 'Uploaded QR image'}
+                </div>
+              </>
+            )}
+
+            {!cameraActive && !uploadedPreview && (
               <>
                 <div className="scanner-center-badge" aria-hidden="true">
                   {lookupError ? (
